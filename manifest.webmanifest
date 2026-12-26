@@ -1,0 +1,9 @@
+{
+  "name": "GPS Serial Monitor",
+  "short_name": "GPS Monitor",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#e9eff2",
+  "theme_color": "#e9eff2",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

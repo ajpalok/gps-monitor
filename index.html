@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GPS Serial Monitor</title>
+<meta name="description" content="Live view of a NEO-6M GPS module and any other serial data, in the browser.">
+<meta name="theme-color" content="#e9eff2">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script>
+  try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body data-view="gps">
+
+<header class="top">
+  <h1>GPS Serial Monitor</h1>
+  <p id="link" class="link" role="status">Not connected</p>
+  <div class="controls">
+    <label class="field">Baud
+      <select id="baud">
+        <option>4800</option><option selected>9600</option><option>19200</option><option>38400</option>
+        <option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>921600</option>
+      </select>
+    </label>
+    <button id="connect" class="primary">Connect</button>
+    <details class="menu" id="menu">
+      <summary>More</summary>
+      <div class="menu-body">
+        <button id="demo">Show demo data</button>
+        <button id="load">Open a saved log</button>
+        <button id="theme">Switch light / dark</button>
+        <label class="field">Connection type
+          <select id="method">
+            <option value="auto">Automatic</option>
+            <option value="serial">Web Serial (computer)</option>
+            <option value="usb">USB direct (Android)</option>
+          </select>
+        </label>
+        <input id="file" type="file" accept=".txt,.log,.nmea,.csv,text/plain" hidden>
+      </div>
+    </details>
+  </div>
+</header>
+
+<div id="notice" class="notice" role="alert" hidden><p></p><button aria-label="Close message">Close</button></div>
+
+<nav class="tabs" aria-label="Views">
+  <button data-go="gps" aria-pressed="true">GPS</button>
+  <button data-go="other" aria-pressed="false">Other data <span id="other-badge"></span></button>
+  <button data-go="monitor" aria-pressed="false">Monitor</button>
+</nav>
+
+<div class="layout">
+<main class="gps">
+
+  <section class="position" aria-labelledby="fix">
+    <div class="fix-row">
+      <h2 id="fix" class="fix" data-state="off"><span class="fix-icon" aria-hidden="true"></span><span id="fix-text">No data yet</span></h2>
+      <p id="fix-note">Connect the module to begin.</p>
+    </div>
+    <dl class="coords">
+      <div><dt>Latitude</dt><dd id="lat">&ndash;</dd><dd id="lat-dms" class="dms"></dd></div>
+      <div><dt>Longitude</dt><dd id="lon">&ndash;</dd><dd id="lon-dms" class="dms"></dd></div>
+      <div class="when"><dt>Satellite time</dt><dd id="time">&ndash;</dd><dd id="date" class="dms"></dd></div>
+    </dl>
+    <div class="actions">
+      <button id="copy" disabled>Copy position</button>
+      <a id="map" class="button" target="_blank" rel="noopener" aria-disabled="true">Open in map</a>
+    </div>
+  </section>
+
+  <section class="sky" aria-labelledby="h-sky">
+    <h2 id="h-sky">Satellites overhead</h2>
+    <svg id="sky" viewBox="0 0 340 340" role="img"></svg>
+    <p class="legend"><span class="key used"></span>Used for position <span class="key"></span>In view, not used</p>
+  </section>
+
+  <section class="signal" aria-labelledby="h-signal">
+    <h2 id="h-signal">Signal strength <small>dB, higher is better</small></h2>
+    <div id="signals" class="signals"></div>
+    <dl class="facts">
+      <div><dt>In view</dt><dd id="in-view">&ndash;</dd></div>
+      <div><dt>Used</dt><dd id="used">&ndash;</dd></div>
+      <div data-tip="HDOP: error of latitude and longitude.&#10;1 is excellent, above 5 is poor."><dt>Flat accuracy</dt><dd id="hdop">&ndash;</dd><dd id="hdop-word"></dd></div>
+      <div data-tip="VDOP: error of altitude.&#10;1 is excellent, above 5 is poor."><dt>Height accuracy</dt><dd id="vdop">&ndash;</dd><dd id="vdop-word"></dd></div>
+    </dl>
+  </section>
+
+  <section class="motion" aria-label="Movement">
+    <div>
+      <h2>Speed</h2>
+      <p class="big"><b id="speed">&ndash;</b> km/h</p>
+      <p class="sub" id="speed-sub"></p>
+      <div id="speed-chart" class="plot"></div>
+    </div>
+    <div>
+      <h2>Altitude</h2>
+      <p class="big"><b id="alt">&ndash;</b> m</p>
+      <p class="sub" id="alt-sub"></p>
+      <div id="alt-chart" class="plot"></div>
+    </div>
+    <div class="head">
+      <h2>Heading</h2>
+      <p class="big"><b id="course">&ndash;</b> <span id="course-word"></span></p>
+      <p class="sub" id="course-sub"></p>
+      <svg id="heading" viewBox="0 0 120 124" aria-hidden="true"></svg>
+    </div>
+  </section>
+
+  <section class="track" aria-labelledby="h-track">
+    <div class="section-head">
+      <h2 id="h-track">Path travelled</h2>
+      <div class="actions">
+        <button id="gpx" disabled>Save path (GPX)</button>
+        <button id="clear-track" disabled>Clear path</button>
+      </div>
+    </div>
+    <div id="track" class="plot track-plot"></div>
+    <dl class="facts">
+      <div><dt>Distance</dt><dd id="distance">&ndash;</dd></div>
+      <div><dt>Time</dt><dd id="duration">&ndash;</dd></div>
+      <div><dt>Top speed</dt><dd id="max-speed">&ndash;</dd></div>
+      <div><dt>Points</dt><dd id="points">&ndash;</dd></div>
+    </dl>
+  </section>
+
+  <section class="details">
+    <h2>Module details</h2>
+    <p id="health" class="sub">Nothing received yet.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Sentence</th><th>What it carries</th><th class="n">Received</th><th class="n">Last</th></tr></thead>
+      <tbody id="sentences"></tbody>
+    </table></div>
+    <div id="messages"></div>
+    <details>
+      <summary>Satellite table</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Satellite</th><th>System</th><th class="n">Height</th><th class="n">Direction</th><th class="n">Signal</th><th>Used</th></tr></thead>
+        <tbody id="sat-table"></tbody>
+      </table></div>
+    </details>
+  </section>
+</main>
+
+<aside class="side">
+  <section class="other" aria-labelledby="h-other">
+    <h2 id="h-other">Other data</h2>
+    <p id="other-empty" class="sub">Anything that is not GPS appears here. Print values like <code>Temp: 24.5</code> or <code>battery=3.9</code> from your board and each one gets its own row.</p>
+    <table id="readings" hidden>
+      <thead><tr><th>Name</th><th>Value</th><th>Trend</th><th class="n">Last</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="texts-wrap" hidden><h3>Messages</h3><ul id="texts"></ul></div>
+  </section>
+
+  <section class="monitor" aria-labelledby="h-monitor">
+    <div class="section-head">
+      <h2 id="h-monitor">Serial monitor</h2>
+      <div class="seg" role="group" aria-label="Show">
+        <button data-filter="all" aria-pressed="true">All</button>
+        <button data-filter="gps" aria-pressed="false">GPS</button>
+        <button data-filter="other" aria-pressed="false">Other</button>
+      </div>
+    </div>
+    <div id="log" class="log" data-filter="all" tabindex="0" aria-label="Serial data"></div>
+    <div class="log-tools">
+      <button id="pause" aria-pressed="false">Pause</button>
+      <button id="clear">Clear</button>
+      <button id="save">Save log</button>
+      <label class="check"><input id="stamps" type="checkbox"> Time</label>
+      <span id="count" class="sub"></span>
+    </div>
+    <form id="send" class="send">
+      <input id="send-text" type="text" placeholder="Send to the board" aria-label="Text to send" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <select id="ending" aria-label="Line ending">
+        <option value="&#13;&#10;">CR+LF</option><option value="&#10;">LF</option><option value="&#13;">CR</option><option value="">None</option>
+      </select>
+      <button disabled>Send</button>
+    </form>
+  </section>
+</aside>
+</div>
+
+<script src="js/serial.js"></script>
+<script src="js/nmea.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
